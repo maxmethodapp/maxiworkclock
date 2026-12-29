@@ -2,8 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>METHOD. Work Clock</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-32.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="M.">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#F5F0E8">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
   :root{
@@ -15,7 +23,7 @@
   }
   *{box-sizing:border-box;margin:0;padding:0}
   html,body{background:var(--paper);color:var(--ink);font-family:var(--body);-webkit-font-smoothing:antialiased}
-  body{min-height:100vh;padding:20px 16px 48px;max-width:1040px;margin:0 auto}
+  body{min-height:100vh;padding:calc(20px + env(safe-area-inset-top)) 16px calc(48px + env(safe-area-inset-bottom));max-width:1040px;margin:0 auto}
 
   .wordmark{font-family:var(--display);font-weight:700;font-size:22px;letter-spacing:-0.01em;display:inline-flex;align-items:baseline}
   .wordmark::after{content:"";display:inline-block;width:.12em;height:.12em;border-radius:50%;background:currentColor;margin-left:.06em;transform:translateY(-.02em)}
@@ -165,7 +173,12 @@
     <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:14px;cursor:pointer">
       <input type="checkbox" id="keep" checked style="width:auto;margin:0;accent-color:var(--mint)"> Keep me signed in
     </label>
-    <button class="primary" id="btnMagic" style="width:100%">Send magic link</button>
+    <button class="primary" id="btnMagic" style="width:100%">Send login email</button>
+    <div id="codeRow" style="display:none;margin-top:14px">
+      <div class="eyebrow">Or enter the code from the email</div>
+      <input type="text" id="code" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" maxlength="8" style="font-family:var(--mono);font-size:22px;letter-spacing:.3em;text-align:center">
+      <button class="small" id="btnCode" style="width:100%">Sign in with code</button>
+    </div>
     <div class="msg" id="loginMsg"></div>
   </div>
 </div>
@@ -372,8 +385,18 @@ document.getElementById('btnMagic').onclick = async ()=>{
   localStorage.setItem('method_keep', document.getElementById('keep').checked ? 'yes' : 'no');
   msg.textContent='Sending…';
   const { error } = await sb.auth.signInWithOtp({ email, options:{ emailRedirectTo: location.origin + location.pathname } });
-  msg.textContent = error ? error.message : 'Check your inbox and click the link.';
+  msg.textContent = error ? error.message : 'Check your inbox — tap the link, or type the code below.';
+  if(!error) document.getElementById('codeRow').style.display='block';
 };
+document.getElementById('btnCode').onclick = async ()=>{
+  const email=document.getElementById('email').value.trim(), token=document.getElementById('code').value.trim();
+  const msg=document.getElementById('loginMsg');
+  if(!email||!token){ msg.textContent='Email and code needed.'; return; }
+  msg.textContent='Checking…';
+  const { error } = await sb.auth.verifyOtp({ email, token, type:'email' });
+  if(error) msg.textContent=error.message;
+};
+document.getElementById('code').addEventListener('keydown',e=>{ if(e.key==='Enter') document.getElementById('btnCode').click(); });
 document.getElementById('btnSignOut').onclick = async ()=>{ localStorage.removeItem('method_keep'); await sb.auth.signOut(); location.reload(); };
 
 sb.auth.onAuthStateChange(async (_evt, session)=>{
