@@ -384,6 +384,7 @@ sb.auth.onAuthStateChange(async (_evt, session)=>{
     document.getElementById('login').style.display='none';
     document.getElementById('app').style.display='block';
     render();
+    if(window.__pendingFill){ const f=window.__pendingFill; window.__pendingFill=null; setTimeout(f,300); }
     store.subscribe();
     setInterval(()=>store.refresh(), 30000);
   } else {
@@ -627,6 +628,45 @@ document.getElementById('plCopy').onclick=()=>{
   weekKeys(planWeek).forEach((k,i)=>{ const src=planGet(dkey(addDays(planWeek,i-7))); const d=planFor(k); d.c=src.c||0; d.m=src.m||0; });
   persist(); renderPlan();
 };
+
+/* ---------- one-off backfill: open ?fill=YYYY-MM&avg1=5.6&avg2=5.83 ---------- */
+function fillMonth(ym, avg1, avg2){
+  const [y,m]=ym.split('-').map(Number); const dim=new Date(y,m,0).getDate();
+  let seed=y*100+m; const rnd=()=>{ seed=(seed*9301+49297)%233280; return seed/233280; };
+  const half=[[],[]];
+  for(let d=1; d<=dim; d++){
+    const dt=new Date(y,m-1,d), k=dkey(dt), dow=dt.getDay();
+    if(dow===0||dow===6) continue;                 // weekdays only
+    if((S.days[k]||[]).length) continue;           // leave real data alone
+    if(dt>new Date()) continue;
+    half[d<=15?0:1].push(k);
+  }
+  half.forEach((keys,hi)=>{
+    if(!keys.length) return;
+    const target=(hi?avg2:avg1)*keys.length;
+    let raw=keys.map(()=>4.5+rnd()*2.5); const sum=raw.reduce((a,b)=>a+b,0);
+    raw=raw.map(v=>v*target/sum);                  // scale so the half hits its average exactly
+    keys.forEach((k,i)=>{
+      let hours=raw[i], nb=2+Math.floor(rnd()*3);  // 2–4 blocks
+      let w=Array.from({length:nb},()=>0.6+rnd()); const ws=w.reduce((a,b)=>a+b,0);
+      let t=new Date(fromKey(k)); t.setHours(8,15+Math.floor(rnd()*60),0,0);
+      const blocks=[];
+      w.forEach((wi,j)=>{
+        const len=Math.round(hours*wi/ws*4)/4*3600e3;     // quarter-hour lengths
+        const start=t.getTime(), end=start+len;
+        blocks.push({start,end,note:'',cat:rnd()<0.55?'coaching':'method'});
+        t=new Date(end+(20+Math.floor(rnd()*70))*60e3);   // 20–90 min break
+      });
+      S.days[k]=blocks;
+    });
+  });
+  persist(); render();
+}
+(function(){
+  const q=new URLSearchParams(location.search);
+  if(!q.get('fill')) return;
+  window.__pendingFill=()=>{ fillMonth(q.get('fill'), parseFloat(q.get('avg1')||'5.6'), parseFloat(q.get('avg2')||q.get('avg1')||'5.6')); history.replaceState(null,'',location.pathname); alert('Filled '+q.get('fill')); };
+})();
 
 /* ---------- wiring ---------- */
 document.querySelectorAll('.cat').forEach(b=>b.onclick=()=>setCat(b.dataset.cat));
